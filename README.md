@@ -122,3 +122,22 @@ Canlıda merkezi SMTP ayarları ve `scheduler` servisi çalışmalıdır. Görev
 `php artisan accounting:remind` (zamanlayıcı her dakika çalıştırır).
 Yerel `compose.local.yml` artık zamanlayıcıyı da başlatır; `MAIL_MAILER=log`
 nedeniyle yerelde e-postalar dışarı gönderilmez, uygulama günlüğüne yazılır.
+
+### Muhasebe Excel yedekleri
+
+`/muhasebe/yedekler` ekranında kullanıcı kendi e-posta adresine günlük, haftalık,
+aylık veya 1–365 gün aralığında Excel yedeği planlayabilir. Plan tüm şubelerini
+kapsar; cari toplamlar silinen ve kırmızı kalemli kişileri dışarıda tutar.
+Excel dosyası kayıt durumlarıyla birlikte verileri içerir; otomatik içe aktarma
+veya veritabanı geri yükleme dosyası değildir.
+
+- Sunucuda mevcut `schedule:work` / `schedule:run` çalışmalıdır.
+- `ACCOUNTING_BACKUPS_ENABLED=true` ve `ACCOUNTING_BACKUP_MAILER=smtp`
+  mevcut `MAIL_*` yapılandırmasını kullanır. Yerel Docker ortamında gönderim kapalıdır.
+- `php artisan accounting:backup` yalnızca zamanı gelen etkin planları işler.
+- Kullanıcı başına kilit ve benzersiz gönderim dönemi tekrarlı e-postayı önler.
+  Hatalı veya sonucu belirsiz gönderim otomatik yeniden denenmez; kullanıcı geçmişte
+  durumu görür, sonraki dönemde yeni yedek üretilir.
+- Dosyalar özel geçici dizinde hazırlanır ve gönderim sonrası silinir. Yarım kalmış
+  dosyalar 48 saat sonra temizlenir. 18 MB üzerindeki dosyalar e-postalanmaz;
+  kullanıcı aynı ekrandan indirebilir.

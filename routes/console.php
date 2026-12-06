@@ -50,3 +50,8 @@ Artisan::command('accounting:remind', function (): void {
     $this->info(app(\App\Accounting\ReminderSender::class)->run().' cari hatırlatma gönderildi.');
 });
 Schedule::command('accounting:remind')->everyMinute()->withoutOverlapping(10);
+
+Artisan::command('accounting:backup', function (): void {
+    $this->info(app(\App\Accounting\Backups\Dispatcher::class)->run().' Excel yedeği gönderildi.');
+})->purpose('Zamanı gelen kişisel muhasebe Excel yedeklerini gönderir');
+Schedule::command('accounting:backup')->everyMinute()->withoutOverlapping(60)->runInBackground();

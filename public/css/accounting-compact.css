@@ -67,3 +67,8 @@ html.dark .contact-lifecycle button.contact-warning:hover{background:#482b36;bor
 .contact-lifecycle button.contact-redline:focus-visible{outline-color:#c38b35}
 html.dark .contact-lifecycle button.contact-redline{background:#342c20;border-color:#695232;color:#f2cb87}
 html.dark .contact-lifecycle button.contact-redline:hover{background:#443623;border-color:#997344;color:#ffe0aa}
+
+.backup-settings{max-width:850px}.backup-settings .grid{grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}.backup-settings [hidden]{display:none}.backup-settings label{margin:0}.backup-settings .row>label{min-width:100px}.backup-recipient{font-size:12px;margin:3px 0;overflow-wrap:anywhere}.backup-note{font-size:12px;line-height:1.6;max-width:850px}.backup-error{white-space:normal;min-width:200px;max-width:450px}
+
+/* Tüm kayıtlar görünümünde daha sıkı satırlar. */
+.directory-list-all tbody td:not([colspan]){padding-top:7px;padding-bottom:7px}.directory-list-all .contact-avatar{width:28px;height:28px;border-radius:7px;font-size:12px}.directory-list-all .balance-line{margin:1px 0}.directory-list-all .tag-list:empty,.directory-list-all .account-due-alerts:empty{display:none}@media(min-width:761px){.directory-list-all .contact-actions .row-action{min-height:30px;padding-top:4px;padding-bottom:4px}}

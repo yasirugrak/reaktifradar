@@ -33,6 +33,7 @@ services:
       SESSION_DRIVER: file
       SESSION_SECURE_COOKIE: 'false'
       REAKTIFRADAR_NOTIFICATIONS_ENABLED: 'false'
+      ACCOUNTING_BACKUPS_ENABLED: 'false'
       MAIL_MAILER: log
       QUEUE_CONNECTION: sync
     depends_on:

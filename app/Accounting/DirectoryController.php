@@ -5,24 +5,33 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 class DirectoryController {
  public function index(Request $request) {
- $data=$request->validate(['category'=>'nullable|in:redlined,deleted','kind'=>'nullable|in:person,company','q'=>'nullable|string|max:160']);
+ $data=$request->validate(['all'=>'nullable|boolean','page'=>'nullable|integer|min:1','category'=>'nullable|in:redlined,deleted','kind'=>'nullable|in:person,company','q'=>'nullable|string|max:160']);
  $query=Contact::query()->where('member_id',Auth::guard('enerjisa')->id());
  if(($data['category']??'')==='deleted')$query->onlyTrashed();elseif(($data['category']??'')==='redlined')$query->whereNotNull('redlined_at');else $query->whereNull('redlined_at');
+ $categoryContacts=(clone $query)->get()->keyBy('id');
  if(!empty($data['kind']))$query->where('kind',$data['kind']);
  if(!empty($data['q'])) $query->whereRaw('strpos(normalized_name, ?) > 0',[mb_strtolower(trim($data['q']))]);
- $ledger=BranchContext::table('accounting_entries')->where('member_id',Auth::guard('enerjisa')->id())->whereNull('deleted_at')->whereNotNull('directory_id')->get()->groupBy('directory_id');
+ $ledger=BranchContext::table('accounting_entries')->where('member_id',Auth::guard('enerjisa')->id())->whereIn('directory_id',$categoryContacts->keys())->get()
+ ->filter(function($entry)use($data,$categoryContacts){
+  if(($data['category']??'')!=='deleted')return $entry->deleted_at===null;
+  // Only the entries deleted together with this contact form its last balance.
+  $batch=$categoryContacts->get($entry->directory_id)?->deletion_batch;
+  return $batch!==null && $entry->deletion_batch===$batch;
+ })->groupBy('directory_id');
  $balances=$ledger->map(fn($rows)=>$rows->groupBy('currency')->map(fn($items,$currency)=>(object)['currency'=>$currency,'receivable'=>max(0,Ledger::net($items)),'debt'=>max(0,-Ledger::net($items))]));
- $activeContactIds=Contact::query()->where('member_id',Auth::guard('enerjisa')->id())->whereNull('redlined_at')->pluck('id')->all();
- $generalBalances=$ledger->only($activeContactIds)->flatten(1)->groupBy('currency')->map(fn($rows)=>['receivable'=>max(0,Ledger::net($rows)),'debt'=>max(0,-Ledger::net($rows))]);
+ $generalBalances=$ledger->flatten(1)->groupBy('currency')->map(fn($rows)=>['receivable'=>max(0,Ledger::net($rows)),'debt'=>max(0,-Ledger::net($rows))]);
+ $totalLabel=match($data['category']??''){'redlined'=>'Kırmızı kalem çekilenler toplamı','deleted'=>'Silinen kişilerin son bakiyesi',default=>'Genel cari toplam'};
  $today=now('Europe/Istanbul')->toDateString();$soon=now('Europe/Istanbul')->addDays(7)->toDateString();
  $dueItems=$ledger->map(function($rows)use($soon){return $rows->filter(function($entry)use($rows,$soon){$net=Ledger::net($rows->where('currency',$entry->currency));return $entry->due && $entry->due<=$soon && (($entry->type==='receivable' && $net>0)||($entry->type==='debt' && $net<0));});});
  $allRecords=$query->orderBy('name')->get();
- foreach($allRecords as $record){$record->balances=$balances->get($record->id,collect());$record->due_alerts=$dueItems->get($record->id,collect())->groupBy(fn($item)=>($item->due<$today?'overdue':'upcoming').':'.$item->type)->map(fn($items)=>['count'=>$items->count(),'date'=>$items->min('due')]);$record->has_open_balance=$record->balances->contains(fn($balance)=>(int)$balance->receivable>0||(int)$balance->debt>0);}
+ foreach($allRecords as $record){$record->balances=$balances->get($record->id,collect());$record->due_alerts=$record->deleted_at?collect():$dueItems->get($record->id,collect())->groupBy(fn($item)=>($item->due<$today?'overdue':'upcoming').':'.$item->type)->map(fn($items)=>['count'=>$items->count(),'date'=>$items->min('due')]);$record->has_open_balance=$record->balances->contains(fn($balance)=>(int)$balance->receivable>0||(int)$balance->debt>0);}
  $allRecords=$allRecords->sortByDesc('has_open_balance')->values();
- $page=max(1,(int)$request->input('page',1));
- $records=new \Illuminate\Pagination\LengthAwarePaginator($allRecords->forPage($page,20)->values(),$allRecords->count(),20,$page,['path'=>$request->url(),'query'=>$request->except('page')]);
- if($request->expectsJson())return response()->json(['html'=>view('accounting.directory-results',compact('records','generalBalances'))->render(),'total'=>$records->total()]);
- return view('accounting.directory',compact('records','generalBalances'));
+ $showAll=$request->boolean('all');
+ $page=$showAll?1:max(1,(int)$request->input('page',1));
+ $perPage=$showAll?max(1,$allRecords->count()):20;
+ $records=new \Illuminate\Pagination\LengthAwarePaginator($allRecords->forPage($page,$perPage)->values(),$allRecords->count(),$perPage,$page,['path'=>$request->url(),'query'=>$request->except('page')]);
+ if($request->expectsJson())return response()->json(['html'=>view('accounting.directory-results',compact('records','generalBalances','totalLabel','showAll'))->render(),'total'=>$records->total()]);
+ return view('accounting.directory',compact('records','generalBalances','totalLabel','showAll'));
  }
  public function create() { return view('accounting.directory-create'); }
  public function edit(int $id) { $profile=Contact::query()->where('member_id',Auth::guard('enerjisa')->id())->where('id',$id)->first(); abort_unless($profile,404); return view('accounting.directory-edit',compact('profile')); }

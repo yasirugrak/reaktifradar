@@ -52,11 +52,28 @@ class AccountingBranchesTest extends TestCase {
   $this->member();$id=$this->contact();$this->entry($id);
   $this->get('/muhasebe')->assertViewHas('generalBalances',fn($balances)=>$balances['TRY']['receivable']===1500000);
   $this->post('/muhasebe/rehber/'.$id.'/durum',['action'=>'redline'])->assertRedirect();
-  foreach(['/muhasebe','/muhasebe/rehber?category=redlined','/muhasebe/rehber?q=Ada'] as $url)$this->get($url)->assertOk()->assertViewHas('generalBalances',fn($balances)=>$balances->isEmpty());
+  foreach(['/muhasebe','/muhasebe/rehber?q=Ada'] as $url)$this->get($url)->assertOk()->assertViewHas('generalBalances',fn($balances)=>$balances->isEmpty());
+  $this->get('/muhasebe/rehber?category=redlined')->assertViewHas('generalBalances',fn($balances)=>$balances['TRY']['receivable']===1500000);
   $this->getJson('/muhasebe/rehber?q=Ada')->assertOk()->assertJsonPath('total',0)->assertDontSee('150,00');
   $this->get('/muhasebe?contact_id='.$id)->assertOk()->assertSee('150,00');
   $this->post('/muhasebe/rehber/'.$id.'/durum',['action'=>'unmark'])->assertRedirect();
   $this->get('/muhasebe')->assertViewHas('generalBalances',fn($balances)=>$balances['TRY']['receivable']===1500000);
+ }
+ public function test_deleted_tab_totals_use_balance_at_deletion_not_previously_deleted_entries(): void {
+  $this->member();$id=$this->contact();$this->entry($id);$old=$this->entry($id);
+  $this->delete('/muhasebe/entries/'.$old);
+  $this->post('/muhasebe/rehber/'.$id.'/durum',['action'=>'delete']);
+  $this->get('/muhasebe/rehber?category=deleted')->assertOk()->assertSee('Silinen kişilerin son bakiyesi')->assertSee('150,00')
+   ->assertViewHas('generalBalances',fn($balances)=>$balances['TRY']['receivable']===1500000);
+  $this->get('/muhasebe')->assertViewHas('generalBalances',fn($balances)=>$balances->isEmpty());
+ }
+ public function test_all_records_mode_preserves_category_and_search(): void {
+  $member=$this->member();$this->get('/muhasebe');$branch=DB::table('accounting_branches')->where('member_id',$member->id)->value('id');
+  for($i=0;$i<25;$i++)DB::table('accounting_directory')->insert(['member_id'=>$member->id,'branch_id'=>$branch,'name'=>'Cari '.$i,'normalized_name'=>'cari '.$i,'kind'=>'person']);
+  $this->get('/muhasebe')->assertSee('Tümünü gör')->assertViewHas('records',fn($records)=>$records->count()===20);
+  $this->get('/muhasebe?all=1&page=2')->assertSee('Sayfalı göster')->assertDontSee('← Önceki')->assertViewHas('records',fn($records)=>$records->count()===25 && !$records->hasPages());
+  $this->getJson('/muhasebe?all=1&q=Cari')->assertOk()->assertJsonPath('total',25)->assertSee('Cari 24');
+  $this->get('/muhasebe?all=1&category=redlined')->assertViewHas('records',fn($records)=>$records->count()===0);
  }
  public function test_bank_accounts_are_saved_and_printed_in_contact_statement(): void {
   $this->member();$id=$this->contact();

@@ -2,6 +2,9 @@
 use Illuminate\Support\Facades\Route;
 use App\Accounting\Controller;
 Route::prefix('muhasebe')->middleware([\App\Enerjisa\Http\Authenticate::class,\App\Accounting\BranchContext::class])->group(function() {
+ Route::get('/yedekler',[\App\Accounting\Backups\Controller::class,'index']);
+ Route::post('/yedekler',[\App\Accounting\Backups\Controller::class,'save']);
+ Route::get('/yedekler/indir',[\App\Accounting\Backups\Controller::class,'download'])->middleware('throttle:4,1');
  Route::post('/subeler',[\App\Accounting\BranchController::class,'store']);
  Route::post('/subeler/sec',[\App\Accounting\BranchController::class,'select']);
  Route::post('/rehber/{id}/durum',[\App\Accounting\ContactLifecycleController::class,'update'])->whereNumber('id');
