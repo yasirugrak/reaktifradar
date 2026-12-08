@@ -8,6 +8,7 @@ use App\Enerjisa\Services\Reactive\Readings;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use OpenSpout\Reader\XLSX\Reader;
 use Tests\TestCase;
 
 class EnerjisaReactiveTest extends TestCase
@@ -100,6 +101,61 @@ class EnerjisaReactiveTest extends TestCase
         $this->assertStringContainsString('16.000000000', $csv);
         $this->assertStringContainsString('Eşik aşımı', $csv);
         $this->assertCount(3, explode("\r\n", substr($csv, 3)));
+    }
+
+    public function test_excel_export_preserves_numeric_cells_meter_and_filters(): void
+    {
+        $member = $this->member();
+        $this->snapshot($member->account);
+        $this->snapshot($this->member('export-other@example.test')->account, 'secret-meter');
+        $this->actingAs($member, 'enerjisa');
+        $url = '/panel/reactive/download?installation=123&meter=001&period=hourly&start=2026-08-01&end=2026-08-03&format=xlsx';
+        $path = tempnam(sys_get_temp_dir(), 'reactive-test-');
+        try {
+            foreach (['&status=alert' => 2, '&page=2' => 73] as $suffix => $expectedRows) {
+                $response = $this->get($url.$suffix)->assertOk()->assertDownload('enerjisa-reaktif-analiz.xlsx');
+                file_put_contents($path, $response->streamedContent());
+                $reader = new Reader;
+                $reader->open($path);
+                try {
+                    foreach ($reader->getSheetIterator() as $sheet) {
+                        if ($sheet->getName() !== 'Dönemler') {
+                            continue;
+                        }
+                        $rows = [];
+                        foreach ($sheet->getRowIterator() as $row) {
+                            $rows[] = $row->toArray();
+                        }
+                        $this->assertCount($expectedRows, $rows);
+                        $this->assertSame('001', $rows[1][1]);
+                        $this->assertEquals(100, $rows[1][5]);
+                        $this->assertIsNumeric($rows[1][8]);
+                        $this->assertEquals(21, $rows[1][8]);
+                        $this->assertStringNotContainsString('secret-meter', json_encode($rows));
+                    }
+                } finally {
+                    $reader->close();
+                }
+            }
+        } finally {
+            unlink($path);
+        }
+        Http::assertNothingSent();
+    }
+
+    public function test_pdf_export_and_format_validation(): void
+    {
+        $this->get('/panel/reactive/download?format=pdf')->assertRedirect('/panel/login');
+        $member = $this->member();
+        $this->snapshot($member->account);
+        $this->actingAs($member, 'enerjisa');
+        $url = '/panel/reactive/download?installation=123&period=hourly&start=2026-08-01&end=2026-08-03';
+        $response = $this->get($url.'&format=pdf')->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf')->assertDownload('enerjisa-reaktif-analiz.pdf');
+        $this->assertStringStartsWith('%PDF-', $response->getContent());
+        $this->assertStringContainsString('%%EOF', $response->getContent());
+        $this->get($url.'&format=exe')->assertSessionHasErrors('format');
+        Http::assertNothingSent();
     }
 
     public function test_calculate_fetches_missing_months_and_reuses_them_for_other_periods(): void

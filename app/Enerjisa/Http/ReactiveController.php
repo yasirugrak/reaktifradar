@@ -6,6 +6,7 @@ use App\Enerjisa\Models\Account;
 use App\Enerjisa\Models\Member;
 use App\Enerjisa\Services\MdmException;
 use App\Enerjisa\Services\MdmRecords;
+use App\Enerjisa\Services\Reactive\Export;
 use App\Enerjisa\Services\Reactive\Readings;
 use App\Enerjisa\Services\Reactive\Report;
 use App\Enerjisa\Services\Reactive\Sync;
@@ -15,7 +16,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 class ReactiveController
 {
@@ -44,9 +45,16 @@ class ReactiveController
             : 'Kayıtlı verilerle hesaplama tamamlandı.');
     }
 
-    public function download(ReactiveRequest $request, Readings $readings): StreamedResponse
+    public function download(ReactiveRequest $request, Readings $readings): Response
     {
+        $request->validate(['format' => ['sometimes', 'in:csv,xlsx,pdf']]);
         $data = $this->index($request, $readings)->getData();
+        if ($request->input('format') === 'pdf') {
+            return app(Export::class)->pdf($data);
+        }
+        if ($request->input('format') === 'xlsx') {
+            return app(Export::class)->xlsx($data);
+        }
 
         return response()->streamDownload(function () use ($data): void {
             $stream = fopen('php://output', 'wb');
